@@ -2,6 +2,13 @@
 # (opened by regenerate.yml on branch regen/ramble-vX.Y.Z) is merged. The tag
 # push starts release.yml, which builds and signs the release with GoReleaser.
 #
+# The workflow runs on every push to main. The find job looks up the pull
+# request the pushed commit was merged from and stops quietly unless it is a
+# regeneration pull request; only then does the tag job use the `automation`
+# environment and its App key. A push trigger is used rather than
+# pull_request_target, which GitHub blocks on public repositories by default
+# and which runs with secrets on pull request events.
+#
 # The tag is created with a GitHub App token: a tag pushed with GITHUB_TOKEN
 # would not start release.yml.
 #
@@ -13,12 +20,8 @@
 # own and ships in the next release.
 name: Tag release
 
-# pull_request_target runs on main (so the `automation` environment's branch
-# policy admits it) with the workflow file from main. The job checks out main,
-# never the pull request head.
 on:
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [main]
 
 permissions:
@@ -30,13 +33,63 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      regen: ${{ steps.pr.outputs.regen }}
+      number: ${{ steps.pr.outputs.number }}
+      author: ${{ steps.pr.outputs.author }}
+    steps:
+      # main only takes squash merges (.github/rulesets/main.json), so the
+      # pushed commit is the merge commit of exactly one pull request. The
+      # commit-to-pull-request index can lag a few seconds behind the push.
+      - name: Find the merged pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          pr=""
+          for _ in 1 2 3 4 5 6; do
+            pr="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/pulls" \
+              --jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"${SHA}\")] | first // empty")"
+            [ -n "$pr" ] && break
+            sleep 10
+          done
+          if [ -z "$pr" ]; then
+            echo "No merged pull request for ${SHA}; not a regeneration merge."
+            echo "regen=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          number="$(jq -r .number <<<"$pr")"
+          full="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${number}")"
+          if jq -e --arg repo "$GITHUB_REPOSITORY" '
+              .base.ref == "main" and
+              .head.repo.full_name == $repo and
+              .user.type == "Bot" and
+              .commits == 1 and
+              (.head.ref | test("^regen/ramble-v[0-9]+\\.[0-9]+\\.[0-9]+$"))' <<<"$full" >/dev/null; then
+            author="$(jq -r .user.login <<<"$full")"
+            if [[ ! "$author" =~ ^[a-z0-9-]+\[bot\]$ ]]; then
+              echo "unexpected author login; not tagging" >&2
+              exit 1
+            fi
+            echo "Pull request #${number} is a regeneration merge."
+            {
+              echo "regen=true"
+              echo "number=${number}"
+              echo "author=${author}"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "Pull request #${number} is not a regeneration pull request."
+            echo "regen=false" >> "$GITHUB_OUTPUT"
+          fi
+
   tag:
-    if: >-
-      github.event.pull_request.merged == true &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.type == 'Bot' &&
-      github.event.pull_request.commits == 1 &&
-      startsWith(github.event.pull_request.head.ref, 'regen/ramble-v')
+    needs: find
+    if: needs.find.outputs.regen == 'true'
     # The App key is a secret of the `automation` environment. The tag this
     # job creates starts release.yml, which waits for approval in `release`.
     environment: automation
@@ -51,7 +104,7 @@ jobs:
       - name: Work out the next minor version
         id: next
         env:
-          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          MERGE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           latest="$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)"
@@ -59,7 +112,7 @@ jobs:
             echo "No release tag yet. Tag the first release by hand." >&2
             exit 1
           fi
-          if git tag --points-at "$MERGE_SHA" | grep -q '^v'; then
+          if grep -q '^v' <<<"$(git tag --points-at "$MERGE_SHA")"; then
             echo "$MERGE_SHA is already tagged." >&2
             exit 1
           fi
@@ -79,7 +132,7 @@ jobs:
       - name: Check the pull request came from the App
         env:
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_AUTHOR: ${{ needs.find.outputs.author }}
         run: |
           if [ "$PR_AUTHOR" != "${APP_SLUG}[bot]" ]; then
             echo "pull request author is not ${APP_SLUG}[bot]; not tagging" >&2
@@ -93,7 +146,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ needs.find.outputs.number }}
         run: |
           set -euo pipefail
           bot="${APP_SLUG}[bot]"
@@ -108,7 +161,7 @@ jobs:
       - name: Check the pull request only changes the generated client
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ needs.find.outputs.number }}
         run: |
           set -euo pipefail
           others="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" \
@@ -123,7 +176,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           TAG: ${{ steps.next.outputs.tag }}
-          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          MERGE_SHA: ${{ github.sha }}
         run: |
           gh api "repos/${GITHUB_REPOSITORY}/git/refs" \
             -f ref="refs/tags/${TAG}" -f sha="${MERGE_SHA}" >/dev/null
