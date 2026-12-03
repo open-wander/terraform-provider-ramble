@@ -285,6 +285,9 @@ type HandlersJobSummary struct {
 
 // HandlersOrgMemberResponse defines model for handlers.OrgMemberResponse.
 type HandlersOrgMemberResponse struct {
+	// Deleted Example: false
+	Deleted bool `json:"deleted"`
+
 	// Role Example: owner
 	Role HandlersOrgMemberResponseRole `json:"role"`
 
@@ -627,14 +630,14 @@ type ClientInterface interface {
 
 	// ListOrgMembers List the members of an organization
 	//
-	// List the live members of an organization as a JSON array of username and role, ordered by username ignoring case. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
+	// List the members of an organization as a JSON array of username, role and deleted, ordered by username ignoring case. A member whose account was deleted is still listed with deleted true, so an owner can find the username needed to remove them. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
 	//
 	// Corresponds with GET /v1/orgs/{name}/members (the `ListOrgMembers` operationId).
 	ListOrgMembers(ctx context.Context, name string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RemoveOrgMember Remove a member from an organization
 	//
-	// Remove a member. Only an owner may call this. Removing the last owner is answered with 409 last_owner. An unknown user, or a user who is not a member, is 404 (the web form ignores that case). Audited as org.remove_member. Needs a write token.
+	// Remove a member. An owner may remove any member, including one whose account was deleted; a member may remove only their own membership (leave). Anyone else gets 403. Removing the last owner is answered with 409 last_owner. For an owner, an unknown user or a user who is not a member is 404 (the web form ignores that case). Audited as org.remove_member, with self set when a member left. Needs a write token.
 	//
 	// Corresponds with DELETE /v1/orgs/{name}/members/{username} (the `RemoveOrgMember` operationId).
 	RemoveOrgMember(ctx context.Context, name string, username string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -694,7 +697,7 @@ type ClientInterface interface {
 
 	// CreateResourceWithBody Create a resource
 	//
-	// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. The response is the only one that includes webhook_secret.
+	// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. The response is the only one that includes webhook_secret.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -703,7 +706,7 @@ type ClientInterface interface {
 
 	// CreateResource Create a resource
 	//
-	// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. The response is the only one that includes webhook_secret.
+	// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. The response is the only one that includes webhook_secret.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -726,7 +729,7 @@ type ClientInterface interface {
 
 	// UpdateResourceWithBody Update a resource
 	//
-	// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
+	// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -735,7 +738,7 @@ type ClientInterface interface {
 
 	// UpdateResource Update a resource
 	//
-	// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
+	// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -973,7 +976,7 @@ func (c *Client) UpdateOrg(ctx context.Context, name string, body UpdateOrgJSONR
 
 // ListOrgMembers List the members of an organization
 //
-// List the live members of an organization as a JSON array of username and role, ordered by username ignoring case. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
+// List the members of an organization as a JSON array of username, role and deleted, ordered by username ignoring case. A member whose account was deleted is still listed with deleted true, so an owner can find the username needed to remove them. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
 //
 // Corresponds with GET /v1/orgs/{name}/members (the `ListOrgMembers` operationId).
 func (c *Client) ListOrgMembers(ctx context.Context, name string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -990,7 +993,7 @@ func (c *Client) ListOrgMembers(ctx context.Context, name string, reqEditors ...
 
 // RemoveOrgMember Remove a member from an organization
 //
-// Remove a member. Only an owner may call this. Removing the last owner is answered with 409 last_owner. An unknown user, or a user who is not a member, is 404 (the web form ignores that case). Audited as org.remove_member. Needs a write token.
+// Remove a member. An owner may remove any member, including one whose account was deleted; a member may remove only their own membership (leave). Anyone else gets 403. Removing the last owner is answered with 409 last_owner. For an owner, an unknown user or a user who is not a member is 404 (the web form ignores that case). Audited as org.remove_member, with self set when a member left. Needs a write token.
 //
 // Corresponds with DELETE /v1/orgs/{name}/members/{username} (the `RemoveOrgMember` operationId).
 func (c *Client) RemoveOrgMember(ctx context.Context, name string, username string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1130,7 +1133,7 @@ func (c *Client) SearchRegistries(ctx context.Context, params *SearchRegistriesP
 
 // CreateResourceWithBody Create a resource
 //
-// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. The response is the only one that includes webhook_secret.
+// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. The response is the only one that includes webhook_secret.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1149,7 +1152,7 @@ func (c *Client) CreateResourceWithBody(ctx context.Context, contentType string,
 
 // CreateResource Create a resource
 //
-// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. The response is the only one that includes webhook_secret.
+// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. The response is the only one that includes webhook_secret.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1202,7 +1205,7 @@ func (c *Client) GetResource(ctx context.Context, id int, reqEditors ...RequestE
 
 // UpdateResourceWithBody Update a resource
 //
-// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
+// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1221,7 +1224,7 @@ func (c *Client) UpdateResourceWithBody(ctx context.Context, id int, contentType
 
 // UpdateResource Update a resource
 //
-// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
+// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -2598,7 +2601,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListOrgMembersWithResponse List the members of an organization
 	//
-	// List the live members of an organization as a JSON array of username and role, ordered by username ignoring case. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
+	// List the members of an organization as a JSON array of username, role and deleted, ordered by username ignoring case. A member whose account was deleted is still listed with deleted true, so an owner can find the username needed to remove them. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -2607,7 +2610,7 @@ type ClientWithResponsesInterface interface {
 
 	// RemoveOrgMemberWithResponse Remove a member from an organization
 	//
-	// Remove a member. Only an owner may call this. Removing the last owner is answered with 409 last_owner. An unknown user, or a user who is not a member, is 404 (the web form ignores that case). Audited as org.remove_member. Needs a write token.
+	// Remove a member. An owner may remove any member, including one whose account was deleted; a member may remove only their own membership (leave). Anyone else gets 403. Removing the last owner is answered with 409 last_owner. For an owner, an unknown user or a user who is not a member is 404 (the web form ignores that case). Audited as org.remove_member, with self set when a member left. Needs a write token.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -2679,7 +2682,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateResourceWithBodyWithResponse Create a resource
 	//
-	// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. The response is the only one that includes webhook_secret.
+	// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. The response is the only one that includes webhook_secret.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2688,7 +2691,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateResourceWithResponse Create a resource
 	//
-	// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. The response is the only one that includes webhook_secret.
+	// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. The response is the only one that includes webhook_secret.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2715,7 +2718,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateResourceWithBodyWithResponse Update a resource
 	//
-	// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
+	// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2724,7 +2727,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateResourceWithResponse Update a resource
 	//
-	// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
+	// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -4813,7 +4816,7 @@ func (c *ClientWithResponses) UpdateOrgWithResponse(ctx context.Context, name st
 
 // ListOrgMembersWithResponse List the members of an organization
 //
-// List the live members of an organization as a JSON array of username and role, ordered by username ignoring case. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
+// List the members of an organization as a JSON array of username, role and deleted, ordered by username ignoring case. A member whose account was deleted is still listed with deleted true, so an owner can find the username needed to remove them. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -4828,7 +4831,7 @@ func (c *ClientWithResponses) ListOrgMembersWithResponse(ctx context.Context, na
 
 // RemoveOrgMemberWithResponse Remove a member from an organization
 //
-// Remove a member. Only an owner may call this. Removing the last owner is answered with 409 last_owner. An unknown user, or a user who is not a member, is 404 (the web form ignores that case). Audited as org.remove_member. Needs a write token.
+// Remove a member. An owner may remove any member, including one whose account was deleted; a member may remove only their own membership (leave). Anyone else gets 403. Removing the last owner is answered with 409 last_owner. For an owner, an unknown user or a user who is not a member is 404 (the web form ignores that case). Audited as org.remove_member, with self set when a member left. Needs a write token.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -4948,7 +4951,7 @@ func (c *ClientWithResponses) SearchRegistriesWithResponse(ctx context.Context, 
 
 // CreateResourceWithBodyWithResponse Create a resource
 //
-// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. The response is the only one that includes webhook_secret.
+// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. The response is the only one that includes webhook_secret.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4963,7 +4966,7 @@ func (c *ClientWithResponses) CreateResourceWithBodyWithResponse(ctx context.Con
 
 // CreateResourceWithResponse Create a resource
 //
-// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. The response is the only one that includes webhook_secret.
+// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. The response is the only one that includes webhook_secret.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5008,7 +5011,7 @@ func (c *ClientWithResponses) GetResourceWithResponse(ctx context.Context, id in
 
 // UpdateResourceWithBodyWithResponse Update a resource
 //
-// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
+// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5023,7 +5026,7 @@ func (c *ClientWithResponses) UpdateResourceWithBodyWithResponse(ctx context.Con
 
 // UpdateResourceWithResponse Update a resource
 //
-// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
+// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
