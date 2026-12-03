@@ -380,3 +380,45 @@ resource "ramble_resource" "dup" {
 		}},
 	})
 }
+
+// TestAccResource_namespaceChange moves a resource from the test user to an
+// organisation. Ramble has no move endpoint, so the plan must replace it.
+func TestAccResource_namespaceChange(t *testing.T) {
+	org := strings.ToLower(acctest.RandomWithPrefix("tfacc-org"))
+	name := acctest.RandomWithPrefix("tfacc")
+	const addr = "ramble_resource.test"
+	cfg := func(namespace string) string {
+		return fmt.Sprintf(`
+resource "ramble_organization" "test" {
+  name = %q
+}
+
+resource "ramble_resource" "test" {
+  namespace      = %s
+  name           = %q
+  type           = "pack"
+  repository_url = %q
+  version        = "v1.0.0"
+}
+`, org, namespace, name, testAccRepository)
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckAllDestroyed(t),
+		Steps: []resource.TestStep{
+			{
+				Config: cfg(strconv.Quote(testAccNamespace)),
+				Check:  resource.TestCheckResourceAttr(addr, "namespace", testAccNamespace),
+			},
+			{
+				Config: cfg("ramble_organization.test.name"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionReplace)},
+				},
+				Check: resource.TestCheckResourceAttrPair(addr, "namespace", "ramble_organization.test", "name"),
+			},
+		},
+	})
+}
