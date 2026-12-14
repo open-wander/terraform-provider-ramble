@@ -1,7 +1,7 @@
 default: fmt lint install generate
 
 OAPI_CODEGEN_VERSION ?= v2.9.0
-OAPI_RUNTIME_VERSION ?= v1.9.1
+OAPI_RUNTIME_VERSION ?= v1.10.0
 
 build:
 	go build -v ./...
