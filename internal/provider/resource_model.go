@@ -74,6 +74,18 @@ func applyResource(_ context.Context, m *resourceModel, r rambleapi.HandlersReso
 	return diags
 }
 
+// keepPlanned returns the planned value when it is known, else the value read
+// back. Ramble fills an empty description from the repository in the
+// background, so the value read back after create or update can already
+// differ from the plan; Terraform rejects that, and the next refresh picks
+// the filled value up instead.
+func keepPlanned(planned, got types.String) types.String {
+	if planned.IsUnknown() {
+		return got
+	}
+	return planned
+}
+
 func keepSpelling(current types.String, api string) types.String {
 	if !current.IsNull() && !current.IsUnknown() && strings.EqualFold(current.ValueString(), api) {
 		return current

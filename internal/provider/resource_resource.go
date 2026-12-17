@@ -199,7 +199,9 @@ func (r *ResourceResource) Create(ctx context.Context, req resource.CreateReques
 	}
 
 	plan.WebhookSecret = types.StringValue(res.JSON201.WebhookSecret)
+	planned := plan.Description
 	resp.Diagnostics.Append(applyResource(ctx, &plan, fromCreateResponse(*res.JSON201))...)
+	plan.Description = keepPlanned(planned, plan.Description)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -306,6 +308,7 @@ func (r *ResourceResource) Update(ctx context.Context, req resource.UpdateReques
 				partial := plan
 				partial.Version = state.Version
 				resp.Diagnostics.Append(applyResource(ctx, &partial, *patchedRes)...)
+				partial.Description = keepPlanned(plan.Description, partial.Description)
 				resp.Diagnostics.Append(resp.State.Set(ctx, &partial)...)
 			}
 			return
@@ -323,7 +326,9 @@ func (r *ResourceResource) Update(ctx context.Context, req resource.UpdateReques
 	}
 	// The webhook secret is never returned: keep what state holds.
 	plan.WebhookSecret = state.WebhookSecret
+	planned := plan.Description
 	resp.Diagnostics.Append(applyResource(ctx, &plan, *res.JSON200)...)
+	plan.Description = keepPlanned(planned, plan.Description)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
