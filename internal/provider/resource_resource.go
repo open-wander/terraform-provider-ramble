@@ -82,10 +82,11 @@ func (r *ResourceResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Default:             stringdefault.StaticString(""),
 			},
 			"description": schema.StringAttribute{
-				MarkdownDescription: "Short description. Empty by default.",
-				Optional:            true,
-				Computed:            true,
-				Default:             stringdefault.StaticString(""),
+				MarkdownDescription: "Short description. When omitted Ramble fills it from the repository: a pack's `metadata.hcl` description, " +
+					"else the repository's description on GitHub or GitLab. Removing the attribute later keeps the current value; set it explicitly to change it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"license": schema.StringAttribute{
 				MarkdownDescription: "SPDX licence identifier. When omitted Ramble detects the licence from the repository, or records `Unknown`. " +
