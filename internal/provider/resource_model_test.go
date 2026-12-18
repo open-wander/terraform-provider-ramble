@@ -194,3 +194,23 @@ func TestRequiresReplaceUnlessCaseOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestKeepPlanned(t *testing.T) {
+	filled := types.StringValue("filled from the repository")
+	tests := []struct {
+		name    string
+		planned types.String
+		want    types.String
+	}{
+		{"unknown takes the value read back", types.StringUnknown(), filled},
+		{"known empty is kept", types.StringValue(""), types.StringValue("")},
+		{"known value is kept", types.StringValue("mine"), types.StringValue("mine")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := keepPlanned(tt.planned, filled); !got.Equal(tt.want) {
+				t.Errorf("keepPlanned = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

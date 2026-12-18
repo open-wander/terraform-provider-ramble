@@ -111,7 +111,6 @@ func TestAccResource_lifecycle(t *testing.T) {
 					resource.TestCheckResourceAttr(addr, "type", "pack"),
 					resource.TestCheckResourceAttr(addr, "version", "v1.0.0"),
 					resource.TestCheckResourceAttr(addr, "latest_version", "v1.0.0"),
-					resource.TestCheckResourceAttr(addr, "description", ""),
 					resource.TestCheckResourceAttr(addr, "tags.#", "0"),
 					resource.TestCheckResourceAttrSet(addr, "license"),
 					resource.TestCheckResourceAttrSet(addr, "webhook_url"),
@@ -140,10 +139,11 @@ func TestAccResource_lifecycle(t *testing.T) {
 				),
 			},
 			{
-				// Removing description and tags clears them.
+				// Removing tags clears them; removing description keeps it,
+				// because Ramble would fill an empty one from the repository.
 				Config: testAccResourceConfig{name: name, license: "MIT"}.String(),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr(addr, "description", ""),
+					resource.TestCheckResourceAttr(addr, "description", "first description"),
 					resource.TestCheckResourceAttr(addr, "tags.#", "0"),
 					resource.TestCheckResourceAttr(addr, "license", "MIT"),
 				),
@@ -183,11 +183,13 @@ func TestAccResource_importByID(t *testing.T) {
 		Steps: []resource.TestStep{
 			{Config: testAccResourceConfig{name: name}.String()},
 			{
-				ResourceName:            addr,
-				ImportState:             true,
-				ImportStateIdFunc:       func(s *terraform.State) (string, error) { return s.RootModule().Resources[addr].Primary.ID, nil },
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"webhook_secret"},
+				ResourceName:      addr,
+				ImportState:       true,
+				ImportStateIdFunc: func(s *terraform.State) (string, error) { return s.RootModule().Resources[addr].Primary.ID, nil },
+				ImportStateVerify: true,
+				// Ramble fills an empty description from the repository after
+				// the resource is created, so the imported value can be newer.
+				ImportStateVerifyIgnore: []string{"webhook_secret", "description"},
 			},
 		},
 	})
