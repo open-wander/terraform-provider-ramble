@@ -82,10 +82,11 @@ func (r *ResourceResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Default:             stringdefault.StaticString(""),
 			},
 			"description": schema.StringAttribute{
-				MarkdownDescription: "Short description. Empty by default.",
-				Optional:            true,
-				Computed:            true,
-				Default:             stringdefault.StaticString(""),
+				MarkdownDescription: "Short description. When omitted Ramble fills it from the repository: a pack's `metadata.hcl` description, " +
+					"else the repository's description on GitHub or GitLab. Removing the attribute later keeps the current value; set it explicitly to change it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"license": schema.StringAttribute{
 				MarkdownDescription: "SPDX licence identifier. When omitted Ramble detects the licence from the repository, or records `Unknown`. " +
@@ -198,7 +199,9 @@ func (r *ResourceResource) Create(ctx context.Context, req resource.CreateReques
 	}
 
 	plan.WebhookSecret = types.StringValue(res.JSON201.WebhookSecret)
+	planned := plan.Description
 	resp.Diagnostics.Append(applyResource(ctx, &plan, fromCreateResponse(*res.JSON201))...)
+	plan.Description = keepPlanned(planned, plan.Description)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -305,6 +308,7 @@ func (r *ResourceResource) Update(ctx context.Context, req resource.UpdateReques
 				partial := plan
 				partial.Version = state.Version
 				resp.Diagnostics.Append(applyResource(ctx, &partial, *patchedRes)...)
+				partial.Description = keepPlanned(plan.Description, partial.Description)
 				resp.Diagnostics.Append(resp.State.Set(ctx, &partial)...)
 			}
 			return
@@ -322,7 +326,9 @@ func (r *ResourceResource) Update(ctx context.Context, req resource.UpdateReques
 	}
 	// The webhook secret is never returned: keep what state holds.
 	plan.WebhookSecret = state.WebhookSecret
+	planned := plan.Description
 	resp.Diagnostics.Append(applyResource(ctx, &plan, *res.JSON200)...)
+	plan.Description = keepPlanned(planned, plan.Description)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 

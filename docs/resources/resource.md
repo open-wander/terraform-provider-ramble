@@ -55,7 +55,7 @@ output "webhook_secret" {
 
 ### Optional
 
-- `description` (String) Short description. Empty by default.
+- `description` (String) Short description. When omitted Ramble fills it from the repository: a pack's `metadata.hcl` description, else the repository's description on GitHub or GitLab. Removing the attribute later keeps the current value; set it explicitly to change it.
 - `file_path` (String) Path of the pack or job inside the repository. Empty by default.
 - `license` (String) SPDX licence identifier. When omitted Ramble detects the licence from the repository, or records `Unknown`. Removing the attribute later keeps the current value; set it explicitly to change it.
 - `tags` (Set of String) Tags. Each tag must be lowercase, 2-20 characters of `a-z`, `0-9` and `-`. Empty by default.
