@@ -7,7 +7,7 @@
 #   scripts/testacc-env.sh down   stop and remove everything
 #
 # Environment:
-#   RAMBLE_SRC    Ramble checkout (default ../ramble)
+#   RAMBLE_SRC    Ramble checkout (default ../ramble, else ../core/ramble)
 #   RAMBLE_PORT   port Ramble listens on (default 3999)
 #   PG_PORT       host port for Postgres, bound to 127.0.0.1 (default 55432)
 #
@@ -15,7 +15,10 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-RAMBLE_SRC="${RAMBLE_SRC:-$root/../ramble}"
+if [ -z "${RAMBLE_SRC:-}" ]; then
+	RAMBLE_SRC="$root/../ramble"
+	[ -d "$RAMBLE_SRC" ] || RAMBLE_SRC="$root/../core/ramble"
+fi
 RAMBLE_PORT="${RAMBLE_PORT:-3999}"
 PG_PORT="${PG_PORT:-55432}"
 PG_IMAGE="postgres:17-alpine"

@@ -71,7 +71,7 @@ To try a local build, use a [development override](https://developer.hashicorp.c
 
 ### Acceptance tests
 
-Acceptance tests run against a real Ramble server built from source. The sibling checkout `../ramble` is used by default; set `RAMBLE_SRC` to use another.
+Acceptance tests run against a real Ramble server built from source. A Ramble checkout at `../ramble`, or else `../core/ramble`, is used by default; set `RAMBLE_SRC` to use another.
 
 ```shell
 make testacc-env-up           # Postgres in Docker, Ramble from source, two seeded users and a token
